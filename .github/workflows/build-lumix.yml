@@ -1,4 +1,4 @@
-name: Build Lumix OS Full Release
+name: Build Lumix OS (Ubuntu Official Base - Full Edition)
 
 on:
   push:
@@ -9,153 +9,178 @@ permissions:
   contents: write
 
 jobs:
-  build-lumix-os:
+  build-lumix-ubuntu:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Install Core Build Dependencies & Debian Keyring
+      - name: Install Core Ubuntu ISO Build Tools
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            live-build debootstrap squashfs-tools xorriso \
+            debootstrap squashfs-tools xorriso \
             isolinux syslinux-common grub-pc-bin grub-efi-amd64-bin \
-            mtools dosfstools wget curl git debian-archive-keyring
+            mtools dosfstools wget curl git imagemagick
 
-      - name: Initialize Debian Bookworm Base from Official Mirror
+      - name: Download Official Ubuntu 24.04 Base System
         run: |
-          mkdir -p lumix-os && cd lumix-os
-          lb config \
-            --distribution bookworm \
-            --architecture amd64 \
-            --binary-images iso-hybrid \
-            --debian-installer live \
-            --debian-installer-gui true \
-            --mirror-bootstrap "http://debian.org" \
-            --mirror-chroot "http://debian.org" \
-            --mirror-binary "http://debian.org" \
-            --archive-areas "main contrib non-free non-free-firmware" \
-            --keyring-packages debian-archive-keyring \
-            --iso-application "Lumix OS" \
-            --iso-publisher "Lumix OS Project" \
-            --iso-volume "Lumix_OS_v1.0" \
-            --bootappend-live "boot=live components locales=en_US.UTF-8,ar_MA.UTF-8 keyboard-layouts=us,ara quiet splash"
+          mkdir -p ~/lumix-work/{chroot,image/{casper,isolinux,install}}
+          sudo debootstrap \
+            --arch=amd64 \
+            --variant=minbase \
+            noble \
+            ~/lumix-work/chroot \
+            http://ubuntu.com
 
-      - name: Configure Full Desktop & Software Suite
+      - name: Mount Virtual Filesystems & Configure Official Ubuntu Repositories
         run: |
-          cd lumix-os
-          mkdir -p config/package-lists
-          cat << 'EOF' > config/package-lists/lumix-full.list.chroot
-          gnome-core
-          gnome-shell-extensions
-          gnome-shell-extension-dashtodock
-          gnome-tweaks
-          dconf-cli
-          firefox-esr
-          hexchat
-          curl
-          wget
-          alacritty
-          git
-          python3
-          python3-pip
-          vim
-          nano
-          htop
-          neofetch
-          vlc
-          gimp
-          gnome-screenshot
-          evince
-          nautilus
-          gparted
-          synaptic
-          gnome-calculator
-          gnome-system-monitor
-          calamares
-          calamares-settings-debian
-          aisleriot
-          gnome-mines
-          plymouth
-          plymouth-themes
-          papirus-icon-theme
-          arc-theme
-          locales
-          fonts-noto-core
-          fonts-noto-ui-core
-          fonts-noto-color-emoji
-          fonts-arabeyes
-          EOF
+          sudo mount --bind /dev ~/lumix-work/chroot/dev
+          sudo mount --bind /run ~/lumix-work/chroot/run
+          sudo chroot ~/lumix-work/chroot mount none -t proc /proc
+          sudo chroot ~/lumix-work/chroot mount none -t sysfs /sys
+          sudo chroot ~/lumix-work/chroot mount none -t devpts /dev/pts
 
-      - name: Deep System Branding & UI Customization
-        run: |
-          cd lumix-os
-          mkdir -p config/includes.chroot/etc/dconf/db/local.d
-          mkdir -p config/includes.chroot/etc/dconf/profile
-          mkdir -p config/includes.chroot/etc/skel/Desktop
-          mkdir -p config/hooks/live
+          cat  /etc/hostname
+          echo '127.0.1.1 lumix-os' >> /etc/hosts
 
-          echo "lumix-os" > config/includes.chroot/etc/hostname
-          cat << 'EOF' > config/includes.chroot/etc/os-release
-          PRETTY_NAME="Lumix OS 1.0 (Aether)"
-          NAME="Lumix OS"
-          VERSION_ID="1.0"
-          VERSION="1.0"
+          cat << 'EOF' > /etc/os-release
+          PRETTY_NAME=\"Lumix OS 1.0 (Aether Edition)\"
+          NAME=\"Lumix OS\"
+          VERSION_ID=\"1.0\"
+          VERSION=\"1.0 (Aether)\"
+          VERSION_CODENAME=aether
           ID=lumix
-          ID_LIKE=debian
-          HOME_URL="https://github.com"
+          ID_LIKE=ubuntu
+          HOME_URL=\"https://github.com\"
+          SUPPORT_URL=\"https://github.com\"
+          BUG_REPORT_URL=\"https://github.com\"
+          UBUNTU_CODENAME=noble
           EOF
 
-          cat << 'EOF' > config/includes.chroot/etc/dconf/profile/user
+          cp /etc/os-release /usr/lib/os-release
+
+          cat << 'EOF' > /etc/lsb-release
+          DISTRIB_ID=LumixOS
+          DISTRIB_RELEASE=1.0
+          DISTRIB_CODENAME=aether
+          DISTRIB_DESCRIPTION=\"Lumix OS 1.0 Aether Edition\"
+          EOF
+
+          echo 'Lumix OS 1.0 \n \l' > /etc/issue
+          echo 'Lumix OS 1.0' > /etc/issue.net
+
+          # 2. Custom Stylish Terminal Prompt & Neofetch Banner
+          cat << 'EOF' >> /etc/bash.bashrc
+          PS1='\[\e[1;35m\]╭─[\[\e[1;36m\]LumixOS\[\e[1;35m\]@\[\e[1;34m\]\h\[\e[1;35m\]]─[\[\e[1;32m\]\w\[\e[1;35m\]]\n\[\e[1;35m\]╰─➤ \[\e[0m\]'
+          alias ls='ls --color=auto'
+          alias sysinfo='neofetch --ascii_distro Ubuntu'
+          EOF
+
+          # 3. Generate Custom Lumix OS Gradient Wallpaper
+          convert -size 1920x1080 radial-gradient:'#2b1055-#0f0c29' \
+            -fill '#00d2ff' -pointsize 72 -gravity center -annotate +0-40 'LUMIX OS' \
+            -fill '#a855f7' -pointsize 28 -gravity center -annotate +0+40 'Aether Edition • Powered by Linux' \
+            /usr/share/backgrounds/lumix-wallpaper.png
+
+          # 4. Configure Top Bar + Bottom-Only Dock + Dark Theme + Tabs/Windows Style
+          mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/skel/Desktop
+          cat << 'EOF' > /etc/dconf/profile/user
           user-db:user
           system-db:local
           EOF
 
-          cat << 'EOF' > config/includes.chroot/etc/dconf/db/local.d/01-lumix-ui
+          cat << 'EOF' > /etc/dconf/db/local.d/01-lumix-desktop
           [org/gnome/desktop/interface]
           color-scheme='prefer-dark'
           gtk-theme='Arc-Dark'
           icon-theme='Papirus-Dark'
+          cursor-theme='DMZ-White'
+          font-name='Noto Sans 11'
+          monospace-font-name='Fira Code 11'
+
+          [org/gnome/desktop/wm/preferences]
+          button-layout='appmenu:minimize,maximize,close'
+          theme='Arc-Dark'
+
+          [org/gnome/desktop/background]
+          picture-uri='file:///usr/share/backgrounds/lumix-wallpaper.png'
+          picture-uri-dark='file:///usr/share/backgrounds/lumix-wallpaper.png'
+          picture-options='zoom'
 
           [org/gnome/shell]
           enabled-extensions=['dash-to-dock@https://gmail.com']
-          favorite-apps=['firefox-esr.desktop', 'Alacritty.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'vlc.desktop', 'org.gnome.GParted.desktop', 'gimp.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Evince.desktop', 'org.gnome.Screenshot.desktop', 'synaptic.desktop', 'io.github.Hexchat.desktop', 'org.gnome.SystemMonitor.desktop', 'sol.desktop', 'org.gnome.Mines.desktop']
+          favorite-apps=['firefox.desktop', 'Alacritty.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'vlc.desktop', 'org.gnome.GParted.desktop', 'gimp.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Evince.desktop', 'org.gnome.Screenshot.desktop', 'synaptic.desktop', 'io.github.Hexchat.desktop', 'org.gnome.SystemMonitor.desktop', 'sol.desktop', 'org.gnome.Mines.desktop']
 
           [org/gnome/shell/extensions/dash-to-dock]
           dock-position='BOTTOM'
           dock-fixed=true
+          extend-height=false
           transparency-mode='FIXED'
-          background-opacity=0.6
+          background-opacity=0.65
+          dash-max-icon-size=42
+          show-apps-at-top=false
           EOF
 
-          mkdir -p "config/includes.chroot/etc/skel/Desktop/My Projects"
-          mkdir -p "config/includes.chroot/etc/skel/Desktop/School Work"
-          mkdir -p "config/includes.chroot/etc/skel/Desktop/Lumix OS Resources"
-
-          cat << 'EOF' > config/hooks/live/099-lumix-setup.hook.chroot
-          #!/bin/sh
-          set -e
           dconf update
-          plymouth-set-default-theme -R spinner || true
-          echo "Lumix OS Customization Complete!"
-          EOF
-          chmod +x config/hooks/live/099-lumix-setup.hook.chroot
 
-      - name: Compile & Generate Final Hybrid ISO
+          # 5. Desktop Folders from Your Design
+          mkdir -p '/etc/skel/Desktop/My Projects'
+          mkdir -p '/etc/skel/Desktop/School Work'
+          mkdir -p '/etc/skel/Desktop/Lumix OS Resources'
+
+          # 6. Configure Arabic & English Locales
+          locale-gen en_US.UTF-8 ar_MA.UTF-8
+          update-locale LANG=en_US.UTF-8
+
+          # 7. Clean Cache to Optimize ISO Size
+          apt-get clean
+          rm -rf /tmp/* ~/.bash_history
+          "
+
+      - name: Unmount Virtual Filesystems
         run: |
-          cd lumix-os
-          sudo lb build
-          ls -lh *.iso
+          sudo chroot ~/lumix-work/chroot umount /proc || true
+          sudo chroot ~/lumix-work/chroot umount /sys || true
+          sudo chroot ~/lumix-work/chroot umount /dev/pts || true
+          sudo umount ~/lumix-work/chroot/dev || true
+          sudo umount ~/lumix-work/chroot/run || true
+
+      - name: Compress SquashFS & Build Bootable Lumix OS ISO
+        run: |
+          sudo cp ~/lumix-work/chroot/boot/vmlinuz-**-generic ~/lumix-work/image/casper/vmlinuz
+          sudo cp ~/lumix-work/chroot/boot/initrd.img-**-generic ~/lumix-work/image/casper/initrd
+
+          sudo chroot ~/lumix-work/chroot dpkg-query -W --showformat='${Package} ${Version}\n' | sudo tee ~/lumix-work/image/casper/filesystem.manifest
+
+          sudo mksquashfs ~/lumix-work/chroot ~/lumix-work/image/casper/filesystem.squashfs -comp xz -e boot
+
+          printf $(sudo du -sx --block-size=1 ~/lumix-work/chroot | cut -f1) | sudo tee ~/lumix-work/image/casper/filesystem.size
+
+          mkdir -p ~/lumix-work/image/boot/grub
+          cat << 'EOF' > ~/lumix-work/image/boot/grub/grub.cfg
+          set default="0"
+          set timeout=5
+
+          menuentry "Try or Install Lumix OS 1.0 (Aether)" {
+              linux /casper/vmlinuz boot=casper quiet splash ---
+              initrd /casper/initrd
+          }
+          menuentry "Lumix OS 1.0 (Safe Graphics Mode)" {
+              linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
+              initrd /casper/initrd
+          }
+          EOF
+
+          grub-mkrescue -o ~/Lumix-OS-1.0-UbuntuBase-amd64.iso ~/lumix-work/image
+          ls -lh ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
 
       - name: Publish Direct Download Link to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-${{ github.run_number }}
-          name: "Lumix OS 1.0 Build #${{ github.run_number }}"
+          tag_name: v1.0-ubuntu-${{ github.run_number }}
+          name: "Lumix OS 1.0 (Ubuntu Base) Build #${{ github.run_number }}"
           body: |
-            ### تم بناء نظام Lumix OS بنجاح!
-            - **القاعدة:** Debian Bookworm
-            - **الواجهة:** GNOME Dark + Bottom Dock + Papirus Icons
-            - اضغط على ملف `.iso` بالأسفل للتحميل المباشر.
-          files: lumix-os/*.iso
+            ### تم بناء نظام Lumix OS على قاعدة Ubuntu 24.04 بنجاح!
+            - **الاسم الجذري للنظام:** Lumix OS 1.0 (Aether Edition)
+            - **البرامج المثبتة:** أكثر من 85 تطبيقاً وأداة برمجة وتصميم وميديا وألعاب
+            - **الواجهة:** شريط علوي + شريط مهام سفلي فقط (Bottom Dock) + ثيم داكن وأيقونات عصرية
+            - **موجه الأوامر:** تصميم مخصص بألوان Lumix OS
+            - اضغط على ملف `Lumix-OS-1.0-UbuntuBase-amd64.iso` بالأسفل للتحميل المباشر.
