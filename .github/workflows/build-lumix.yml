@@ -1,642 +1,95 @@
-name: Build Lumix OS (Ubuntu Official Base - Full Edition)
+name: Build Lumix OS
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build-lumix-ubuntu:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Install Core Ubuntu ISO Build Tools
+      - name: Install Build Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            squashfs-tools xorriso isolinux syslinux-common \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
-            wget curl git imagemagick
+          sudo apt-get install -y squashfs-tools xorriso isolinux syslinux-common grub-pc-bin grub-efi-amd64-bin mtools dosfstools wget curl git imagemagick
 
-      - name: Extract Official Ubuntu 24.04 Base System via Docker
+      - name: Extract Ubuntu Base
         run: |
-          mkdir -p ~/lumix-work/chroot ~/lumix-work/image/casper ~/lumix-work/image/boot/grub
+          mkdir -p ~/lumix/chroot ~/lumix/image/casper ~/lumix/image/boot/grub
           docker pull ubuntu:24.04
-          CONTAINER_ID=$(docker create ubuntu:24.04)
-          sudo docker export $CONTAINER_ID | sudo tar -xC ~/lumix-work/chroot
-          docker rm $CONTAINER_ID
-          sudo cp /etc/resolv.conf ~/lumix-work/chroot/etc/resolv.conf
+          CID=$(docker create ubuntu:24.04)
+          sudo docker export $CID | sudo tar -xC ~/lumix/chroot
+          docker rm $CID
+          sudo cp /etc/resolv.conf ~/lumix/chroot/etc/resolv.conf
 
-      - name: Mount Virtual Filesystems & Enable Universe/Multiverse
+      - name: Mount & Setup Repos
         run: |
-          sudo mount --bind /dev ~/lumix-work/chroot/dev
-          sudo mount --bind /run ~/lumix-work/chroot/run
-          sudo chroot ~/lumix-work/chroot mount none -t proc /proc
-          sudo chroot ~/lumix-work/chroot mount none -t sysfs /sys
-          sudo chroot ~/lumix-work/chroot mount none -t devpts /dev/pts
-          sudo chroot ~/lumix-work/chroot /bin/bash -c "
-          apt-get update
-          apt-get install -y software-properties-common
-          add-apt-repository -y universe
-          add-apt-repository -y multiverse
-          apt-get update
-          "
+          sudo mount --bind /dev ~/lumix/chroot/dev
+          sudo mount --bind /run ~/lumix/chroot/run
+          sudo chroot ~/lumix/chroot mount none -t proc /proc
+          sudo chroot ~/lumix/chroot mount none -t sysfs /sys
+          sudo chroot ~/lumix/chroot mount none -t devpts /dev/pts
+          sudo chroot ~/lumix/chroot apt-get update
+          sudo chroot ~/lumix/chroot apt-get install -y software-properties-common
+          sudo chroot ~/lumix/chroot add-apt-repository -y universe
+          sudo chroot ~/lumix/chroot add-apt-repository -y multiverse
+          sudo chroot ~/lumix/chroot apt-get update
 
-      - name: Install Linux Kernel, Live Boot & Over 85 Apps
+      - name: Install Kernel & Desktop
         run: |
-          sudo chroot ~/lumix-work/chroot /bin/bash -c "
+          sudo chroot ~/lumix/chroot env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends linux-generic casper discover laptop-detect os-prober network-manager net-tools wireless-tools wpasupplicant locales sudo grub-pc-bin grub-efi-amd64-bin shim-signed
+          sudo chroot ~/lumix/chroot env DEBIAN_FRONTEND=noninteractive apt-get install -y ubuntu-desktop-minimal gdm3 gnome-shell-extensions gnome-shell-extension-dashtodock gnome-tweaks dconf-cli papirus-icon-theme arc-theme plymouth plymouth-themes
+
+      - name: Install Over 85 Apps
+        run: |
+          sudo chroot ~/lumix/chroot /bin/bash -c '
           export DEBIAN_FRONTEND=noninteractive
-          apt-get install -y --no-install-recommends \
-            linux-generic casper discover laptop-detect os-prober \
-            network-manager net-tools wireless-tools wpasupplicant \
-            locales sudo grub-pc-bin grub-efi-amd64-bin shim-signed
-
-          apt-get install -y \
-            ubuntu-desktop-minimal gdm3 gnome-shell-extensions \
-            gnome-shell-extension-dashtodock gnome-tweaks dconf-cli \
-            papirus-icon-theme arc-theme materia-gtk-theme \
-            plymouth plymouth-themes
-
-          APPS='firefox thunderbird transmission-gtk hexchat filezilla \
-            alacritty kitty tilix terminator zsh fish tmux screen \
-            neofetch htop btop glances tree ranger mc fzf ripgrep bat \
-            git curl wget vim nano neovim python3 python3-pip \
-            build-essential gcc g++ make cmake gdb default-jdk \
-            vlc mpv rhythmbox audacity obs-studio handbrake \
-            gimp inkscape krita blender eog shotwell \
-            libreoffice libreoffice-l10n-ar evince \
-            nautilus gparted synaptic gnome-disk-utility baobab \
-            gnome-calculator gnome-system-monitor gnome-screenshot \
-            gnome-clocks gnome-weather gnome-maps cheese \
-            aisleriot gnome-mines gnome-sudoku gnome-mahjongg \
-            p7zip-full unzip zip unrar rar tar gzip bzip2 \
-            fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji \
-            fonts-arabeyes fonts-firacode fonts-hack'
-
-          for pkg in \$APPS; do
-            apt-get install -y --ignore-missing \$pkg || echo \"Skipped \$pkg\"
+          for p in firefox thunderbird transmission-gtk hexchat filezilla alacritty kitty tilix terminator zsh fish tmux screen neofetch htop btop glances tree ranger mc fzf ripgrep bat git curl wget vim nano neovim python3 python3-pip build-essential gcc g++ make cmake gdb default-jdk vlc mpv rhythmbox audacity obs-studio handbrake gimp inkscape krita blender eog shotwell libreoffice libreoffice-l10n-ar evince nautilus gparted synaptic gnome-disk-utility baobab gnome-calculator gnome-system-monitor gnome-screenshot gnome-clocks gnome-weather gnome-maps cheese aisleriot gnome-mines gnome-sudoku gnome-mahjongg p7zip-full unzip zip unrar rar tar gzip bzip2 fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji fonts-arabeyes fonts-firacode fonts-hack; do
+            apt-get install -y --ignore-missing "$p" || true
           done
-          "
+          '
 
-      - name: Radical System Rebranding to Lumix OS & Custom Terminal
+      - name: Rebrand to Lumix OS
         run: |
-          sudo chroot ~/lumix-work/chroot /bin/bash -c "
-          # 1. Radical OS Identity Replacement
-          echo 'lumix-os' > /etc/hostname
-          echo '127.0.1.1 lumix-os' >> /etc/hosts
-
-          cat << 'EOF' > /etc/os-release
-          PRETTY_NAME=\"Lumix OS 1.0 (Aether Edition)\"
-          NAME=\"Lumix OS\"
-          VERSION_ID=\"1.0\"
-          VERSION=\"1.0 (Aether)\"
-          VERSION_CODENAME=aether
-          ID=lumix
-          ID_LIKE=ubuntu
-          UBUNTU_CODENAME=noble
-          EOF
-
+          sudo chroot ~/lumix/chroot /bin/bash -c '
+          echo "lumix-os" > /etc/hostname
+          echo "127.0.1.1 lumix-os" >> /etc/hosts
+          printf "PRETTY_NAME=\"Lumix OS 1.0 (Aether Edition)\"\nNAME=\"Lumix OS\"\nVERSION_ID=\"1.0\"\nVERSION=\"1.0\"\nID=lumix\nID_LIKE=ubuntu\nUBUNTU_CODENAME=noble\n" > /etc/os-release
           cp /etc/os-release /usr/lib/os-release
-
-          cat << 'EOF' > /etc/lsb-release
-          DISTRIB_ID=LumixOS
-          DISTRIB_RELEASE=1.0
-          DISTRIB_CODENAME=aether
-          DISTRIB_DESCRIPTION=\"Lumix OS 1.0 Aether Edition\"
-          EOF
-
-          echo 'Lumix OS 1.0 \n \l' > /etc/issue
-          echo 'Lumix OS 1.0' > /etc/issue.net
-
-          # 2. Custom Stylish Terminal Prompt & Neofetch Banner
-          cat << 'EOF' >> /etc/bash.bashrc
-          PS1='\[\e[1;35m\]╭─[\[\e[1;36m\]LumixOS\[\e[1;35m\]@\[\e[1;34m\]\h\[\e[1;35m\]]─[\[\e[1;32m\]\w\[\e[1;35m\]]\n\[\e[1;35m\]╰─➤ \[\e[0m\]'
-          alias ls='ls --color=auto'
-          alias sysinfo='neofetch --ascii_distro Ubuntu'
-          EOF
-
-          # 3. Generate Custom Lumix OS Gradient Wallpaper
+          printf "DISTRIB_ID=LumixOS\nDISTRIB_RELEASE=1.0\nDISTRIB_CODENAME=aether\nDISTRIB_DESCRIPTION=\"Lumix OS 1.0\"\n" > /etc/lsb-release
+          echo "Lumix OS 1.0 \n \l" > /etc/issue
+          echo "PS1=\"\[\e[1;35m\]╭─[\[\e[1;36m\]LumixOS\[\e[1;35m\]@\[\e[1;34m\]\h\[\e[1;35m\]]─[\[\e[1;32m\]\w\[\e[1;35m\]]\n\[\e[1;35m\]╰─➤ \[\e[0m\]\"" >> /etc/bash.bashrc
           mkdir -p /usr/share/backgrounds
-          convert -size 1920x1080 radial-gradient:'#2b1055-#0f0c29' \
-            -fill '#00d2ff' -pointsize 72 -gravity center -annotate +0-40 'LUMIX OS' \
-            -fill '#a855f7' -pointsize 28 -gravity center -annotate +0+40 'Aether Edition • Powered by Linux' \
-            /usr/share/backgrounds/lumix-wallpaper.png
-
-          # 4. Configure Top Bar + Bottom-Only Dock + Dark Theme + Tabs/Windows Style
-          mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/skel/Desktop
-          cat << 'EOF' > /etc/dconf/profile/user
-          user-db:user
-          system-db:local
-          EOF
-
-          cat << 'EOF' > /etc/dconf/db/local.d/01-lumix-desktop
-          [org/gnome/desktop/interface]
-          color-scheme='prefer-dark'
-          gtk-theme='Arc-Dark'
-          icon-theme='Papirus-Dark'
-          cursor-theme='DMZ-White'
-          font-name='Noto Sans 11'
-          monospace-font-name='Fira Code 11'
-
-          [org/gnome/desktop/wm/preferences]
-          button-layout='appmenu:minimize,maximize,close'
-          theme='Arc-Dark'
-
-          [org/gnome/desktop/background]
-          picture-uri='file:///usr/share/backgrounds/lumix-wallpaper.png'
-          picture-uri-dark='file:///usr/share/backgrounds/lumix-wallpaper.png'
-          picture-options='zoom'
-
-          [org/gnome/shell]
-          enabled-extensions=['dash-to-dock@https://gmail.com']
-          favorite-apps=['firefox.desktop', 'Alacritty.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'vlc.desktop', 'org.gnome.GParted.desktop', 'gimp.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Evince.desktop', 'org.gnome.Screenshot.desktop', 'synaptic.desktop', 'io.github.Hexchat.desktop', 'org.gnome.SystemMonitor.desktop', 'sol.desktop', 'org.gnome.Mines.desktop']
-
-          [org/gnome/shell/extensions/dash-to-dock]
-          dock-position='BOTTOM'
-          dock-fixed=true
-          extend-height=false
-          transparency-mode='FIXED'
-          background-opacity=0.65
-          dash-max-icon-size=42
-          show-apps-at-top=false
-          EOF
-
+          convert -size 1920x1080 radial-gradient:"#2b1055-#0f0c29" -fill "#00d2ff" -pointsize 72 -gravity center -annotate +0-40 "LUMIX OS" -fill "#a855f7" -pointsize 28 -gravity center -annotate +0+40 "Aether Edition" /usr/share/backgrounds/lumix.png
+          mkdir -p /etc/dconf/profile /etc/dconf/db/local.d "/etc/skel/Desktop/My Projects" "/etc/skel/Desktop/School Work" "/etc/skel/Desktop/Lumix OS Resources"
+          printf "user-db:user\nsystem-db:local\n" > /etc/dconf/profile/user
+          printf "[org/gnome/desktop/interface]\ncolor-scheme=\x27prefer-dark\x27\ngtk-theme=\x27Arc-Dark\x27\nicon-theme=\x27Papirus-Dark\x27\n\n[org/gnome/desktop/background]\npicture-uri=\x27file:///usr/share/backgrounds/lumix.png\x27\npicture-uri-dark=\x27file:///usr/share/backgrounds/lumix.png\x27\n\n[org/gnome/shell]\nenabled-extensions=[\x27dash-to-dock@https://gmail.com\x27]\nfavorite-apps=[\x27firefox.desktop\x27, \x27Alacritty.desktop\x27, \x27org.gnome.Nautilus.desktop\x27, \x27vlc.desktop\x27, \x27gimp.desktop\x27]\n\n[org/gnome/shell/extensions/dash-to-dock]\ndock-position=\x27BOTTOM\x27\ndock-fixed=true\nextend-height=false\ntransparency-mode=\x27FIXED\x27\nbackground-opacity=0.65\n" > /etc/dconf/db/local.d/01-lumix
           dconf update
-
-          # 5. Desktop Folders from Your Design
-          mkdir -p '/etc/skel/Desktop/My Projects'
-          mkdir -p '/etc/skel/Desktop/School Work'
-          mkdir -p '/etc/skel/Desktop/Lumix OS Resources'
-
-          # 6. Configure Arabic & English Locales
           locale-gen en_US.UTF-8 ar_MA.UTF-8
-          update-locale LANG=en_US.UTF-8
-
-          # 7. Clean Cache to Optimize ISO Size
           apt-get clean
-          rm -rf /tmp/* ~/.bash_history
-          "
+          '
 
-      - name: Unmount Virtual Filesystems
+      - name: Unmount & Build ISO
         run: |
-          sudo chroot ~/lumix-work/chroot umount /proc || true
-          sudo chroot ~/lumix-work/chroot umount /sys || true
-          sudo chroot ~/lumix-work/chroot umount /dev/pts || true
-          sudo umount ~/lumix-work/chroot/dev || true
-          sudo umount ~/lumix-work/chroot/run || true
+          sudo chroot ~/lumix/chroot umount /proc || true
+          sudo chroot ~/lumix/chroot umount /sys || true
+          sudo chroot ~/lumix/chroot umount /dev/pts || true
+          sudo umount ~/lumix/chroot/dev || true
+          sudo umount ~/lumix/chroot/run || true
+          sudo cp ~/lumix/chroot/boot/vmlinuz-**-generic ~/lumix/image/casper/vmlinuz
+          sudo cp ~/lumix/chroot/boot/initrd.img-**-generic ~/lumix/image/casper/initrd
+          sudo mksquashfs ~/lumix/chroot ~/lumix/image/casper/filesystem.squashfs -comp xz -e boot
+          printf 'set default="0"\nset timeout=5\nmenuentry "Try or Install Lumix OS 1.0" {\n  linux /casper/vmlinuz boot=casper quiet splash ---\n  initrd /casper/initrd\n}\n' > ~/lumix/image/boot/grub/grub.cfg
+          grub-mkrescue -o ~/Lumix-OS-1.0-amd64.iso ~/lumix/image
 
-      - name: Compress SquashFS & Build Bootable Lumix OS ISO
-        run: |
-          sudo cp ~/lumix-work/chroot/boot/vmlinuz-**-generic ~/lumix-work/image/casper/vmlinuz
-          sudo cp ~/lumix-work/chroot/boot/initrd.img-**-generic ~/lumix-work/image/casper/initrd
-
-          sudo chroot ~/lumix-work/chroot dpkg-query -W --showformat='${Package} ${Version}\n' | sudo tee ~/lumix-work/image/casper/filesystem.manifest
-
-          sudo mksquashfs ~/lumix-work/chroot ~/lumix-work/image/casper/filesystem.squashfs -comp xz -e boot
-
-          printf $(sudo du -sx --block-size=1 ~/lumix-work/chroot | cut -f1) | sudo tee ~/lumix-work/image/casper/filesystem.size
-
-          cat << 'EOF' > ~/lumix-work/image/boot/grub/grub.cfg
-          set default="0"
-          set timeout=5
-
-          menuentry "Try or Install Lumix OS 1.0 (Aether)" {
-              linux /casper/vmlinuz boot=casper quiet splash ---
-              initrd /casper/initrd
-          }
-          menuentry "Lumix OS 1.0 (Safe Graphics Mode)" {
-              linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
-              initrd /casper/initrd
-          }
-          EOF
-
-          grub-mkrescue -o ~/Lumix-OS-1.0-UbuntuBase-amd64.iso ~/lumix-work/image
-          ls -lh ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
-
-      - name: Publish Direct Download Link to GitHub Releases
+      - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-ubuntu-${{ github.run_number }}
-          name: "Lumix OS 1.0 (Ubuntu Base) Build #${{ github.run_number }}"
-          body: |
-            ### تم بناء نظام Lumix OS على قاعدة Ubuntu 24.04 بنجاح!
-            - **الاسم الجذري للنظام:** Lumix OS 1.0 (Aether Edition)
-            - **البرامج المثبتة:** أكثر من 85 تطبيقاً وأداة برمجة وتصميم وميديا وألعاب
-            - **الواجهة:** شريط علوي + شريط مهام سفلي فقط (Bottom Dock) + ثيم داكن وأيقونات عصرية
-            - **موجه الأوامر:** تصميم مخصص بألوان Lumix OS
-            - اضغط على ملف `Lumix-OS-1.0-UbuntuBase-amd64.iso` بالأسفل للتحميل المباشر.
-          files: ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
-name: Build Lumix OS (Ubuntu Official Base - Full Edition)
-
-on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build-lumix-ubuntu:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install Core Ubuntu ISO Build Tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            squashfs-tools xorriso isolinux syslinux-common \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
-            wget curl git imagemagick
-
-      - name: Extract Official Ubuntu 24.04 Base System via Docker
-        run: |
-          mkdir -p ~/lumix-work/chroot ~/lumix-work/image/casper ~/lumix-work/image/boot/grub
-          docker pull ubuntu:24.04
-          CONTAINER_ID=$(docker create ubuntu:24.04)
-          sudo docker export $CONTAINER_ID | sudo tar -xC ~/lumix-work/chroot
-          docker rm $CONTAINER_ID
-          sudo cp /etc/resolv.conf ~/lumix-work/chroot/etc/resolv.conf
-
-      - name: Mount Virtual Filesystems & Enable Universe/Multiverse
-        run: |
-          sudo mount --bind /dev ~/lumix-work/chroot/dev
-          sudo mount --bind /run ~/lumix-work/chroot/run
-          sudo chroot ~/lumix-work/chroot mount none -t proc /proc
-          sudo chroot ~/lumix-work/chroot mount none -t sysfs /sys
-          sudo chroot ~/lumix-work/chroot mount none -t devpts /dev/pts
-          sudo chroot ~/lumix-work/chroot /bin/bash -c "
-          apt-get update
-          apt-get install -y software-properties-common
-          add-apt-repository -y universe
-          add-apt-repository -y multiverse
-          apt-get update
-          "
-
-      - name: Install Linux Kernel, Live Boot & Over 85 Apps
-        run: |
-          sudo chroot ~/lumix-work/chroot /bin/bash -c "
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get install -y --no-install-recommends \
-            linux-generic casper discover laptop-detect os-prober \
-            network-manager net-tools wireless-tools wpasupplicant \
-            locales sudo grub-pc-bin grub-efi-amd64-bin shim-signed
-
-          apt-get install -y \
-            ubuntu-desktop-minimal gdm3 gnome-shell-extensions \
-            gnome-shell-extension-dashtodock gnome-tweaks dconf-cli \
-            papirus-icon-theme arc-theme materia-gtk-theme \
-            plymouth plymouth-themes
-
-          APPS='firefox thunderbird transmission-gtk hexchat filezilla \
-            alacritty kitty tilix terminator zsh fish tmux screen \
-            neofetch htop btop glances tree ranger mc fzf ripgrep bat \
-            git curl wget vim nano neovim python3 python3-pip \
-            build-essential gcc g++ make cmake gdb default-jdk \
-            vlc mpv rhythmbox audacity obs-studio handbrake \
-            gimp inkscape krita blender eog shotwell \
-            libreoffice libreoffice-l10n-ar evince \
-            nautilus gparted synaptic gnome-disk-utility baobab \
-            gnome-calculator gnome-system-monitor gnome-screenshot \
-            gnome-clocks gnome-weather gnome-maps cheese \
-            aisleriot gnome-mines gnome-sudoku gnome-mahjongg \
-            p7zip-full unzip zip unrar rar tar gzip bzip2 \
-            fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji \
-            fonts-arabeyes fonts-firacode fonts-hack'
-
-          for pkg in \$APPS; do
-            apt-get install -y --ignore-missing \$pkg || echo \"Skipped \$pkg\"
-          done
-          "
-
-      - name: Radical System Rebranding to Lumix OS & Custom Terminal
-        run: |
-          sudo chroot ~/lumix-work/chroot /bin/bash -c "
-          # 1. Radical OS Identity Replacement
-          echo 'lumix-os' > /etc/hostname
-          echo '127.0.1.1 lumix-os' >> /etc/hosts
-
-          cat << 'EOF' > /etc/os-release
-          PRETTY_NAME=\"Lumix OS 1.0 (Aether Edition)\"
-          NAME=\"Lumix OS\"
-          VERSION_ID=\"1.0\"
-          VERSION=\"1.0 (Aether)\"
-          VERSION_CODENAME=aether
-          ID=lumix
-          ID_LIKE=ubuntu
-          UBUNTU_CODENAME=noble
-          EOF
-
-          cp /etc/os-release /usr/lib/os-release
-
-          cat << 'EOF' > /etc/lsb-release
-          DISTRIB_ID=LumixOS
-          DISTRIB_RELEASE=1.0
-          DISTRIB_CODENAME=aether
-          DISTRIB_DESCRIPTION=\"Lumix OS 1.0 Aether Edition\"
-          EOF
-
-          echo 'Lumix OS 1.0 \n \l' > /etc/issue
-          echo 'Lumix OS 1.0' > /etc/issue.net
-
-          # 2. Custom Stylish Terminal Prompt & Neofetch Banner
-          cat << 'EOF' >> /etc/bash.bashrc
-          PS1='\[\e[1;35m\]╭─[\[\e[1;36m\]LumixOS\[\e[1;35m\]@\[\e[1;34m\]\h\[\e[1;35m\]]─[\[\e[1;32m\]\w\[\e[1;35m\]]\n\[\e[1;35m\]╰─➤ \[\e[0m\]'
-          alias ls='ls --color=auto'
-          alias sysinfo='neofetch --ascii_distro Ubuntu'
-          EOF
-
-          # 3. Generate Custom Lumix OS Gradient Wallpaper
-          mkdir -p /usr/share/backgrounds
-          convert -size 1920x1080 radial-gradient:'#2b1055-#0f0c29' \
-            -fill '#00d2ff' -pointsize 72 -gravity center -annotate +0-40 'LUMIX OS' \
-            -fill '#a855f7' -pointsize 28 -gravity center -annotate +0+40 'Aether Edition • Powered by Linux' \
-            /usr/share/backgrounds/lumix-wallpaper.png
-
-          # 4. Configure Top Bar + Bottom-Only Dock + Dark Theme + Tabs/Windows Style
-          mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/skel/Desktop
-          cat << 'EOF' > /etc/dconf/profile/user
-          user-db:user
-          system-db:local
-          EOF
-
-          cat << 'EOF' > /etc/dconf/db/local.d/01-lumix-desktop
-          [org/gnome/desktop/interface]
-          color-scheme='prefer-dark'
-          gtk-theme='Arc-Dark'
-          icon-theme='Papirus-Dark'
-          cursor-theme='DMZ-White'
-          font-name='Noto Sans 11'
-          monospace-font-name='Fira Code 11'
-
-          [org/gnome/desktop/wm/preferences]
-          button-layout='appmenu:minimize,maximize,close'
-          theme='Arc-Dark'
-
-          [org/gnome/desktop/background]
-          picture-uri='file:///usr/share/backgrounds/lumix-wallpaper.png'
-          picture-uri-dark='file:///usr/share/backgrounds/lumix-wallpaper.png'
-          picture-options='zoom'
-
-          [org/gnome/shell]
-          enabled-extensions=['dash-to-dock@https://gmail.com']
-          favorite-apps=['firefox.desktop', 'Alacritty.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'vlc.desktop', 'org.gnome.GParted.desktop', 'gimp.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Evince.desktop', 'org.gnome.Screenshot.desktop', 'synaptic.desktop', 'io.github.Hexchat.desktop', 'org.gnome.SystemMonitor.desktop', 'sol.desktop', 'org.gnome.Mines.desktop']
-
-          [org/gnome/shell/extensions/dash-to-dock]
-          dock-position='BOTTOM'
-          dock-fixed=true
-          extend-height=false
-          transparency-mode='FIXED'
-          background-opacity=0.65
-          dash-max-icon-size=42
-          show-apps-at-top=false
-          EOF
-
-          dconf update
-
-          # 5. Desktop Folders from Your Design
-          mkdir -p '/etc/skel/Desktop/My Projects'
-          mkdir -p '/etc/skel/Desktop/School Work'
-          mkdir -p '/etc/skel/Desktop/Lumix OS Resources'
-
-          # 6. Configure Arabic & English Locales
-          locale-gen en_US.UTF-8 ar_MA.UTF-8
-          update-locale LANG=en_US.UTF-8
-
-          # 7. Clean Cache to Optimize ISO Size
-          apt-get clean
-          rm -rf /tmp/* ~/.bash_history
-          "
-
-      - name: Unmount Virtual Filesystems
-        run: |
-          sudo chroot ~/lumix-work/chroot umount /proc || true
-          sudo chroot ~/lumix-work/chroot umount /sys || true
-          sudo chroot ~/lumix-work/chroot umount /dev/pts || true
-          sudo umount ~/lumix-work/chroot/dev || true
-          sudo umount ~/lumix-work/chroot/run || true
-
-      - name: Compress SquashFS & Build Bootable Lumix OS ISO
-        run: |
-          sudo cp ~/lumix-work/chroot/boot/vmlinuz-**-generic ~/lumix-work/image/casper/vmlinuz
-          sudo cp ~/lumix-work/chroot/boot/initrd.img-**-generic ~/lumix-work/image/casper/initrd
-
-          sudo chroot ~/lumix-work/chroot dpkg-query -W --showformat='${Package} ${Version}\n' | sudo tee ~/lumix-work/image/casper/filesystem.manifest
-
-          sudo mksquashfs ~/lumix-work/chroot ~/lumix-work/image/casper/filesystem.squashfs -comp xz -e boot
-
-          printf $(sudo du -sx --block-size=1 ~/lumix-work/chroot | cut -f1) | sudo tee ~/lumix-work/image/casper/filesystem.size
-
-          cat << 'EOF' > ~/lumix-work/image/boot/grub/grub.cfg
-          set default="0"
-          set timeout=5
-
-          menuentry "Try or Install Lumix OS 1.0 (Aether)" {
-              linux /casper/vmlinuz boot=casper quiet splash ---
-              initrd /casper/initrd
-          }
-          menuentry "Lumix OS 1.0 (Safe Graphics Mode)" {
-              linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
-              initrd /casper/initrd
-          }
-          EOF
-
-          grub-mkrescue -o ~/Lumix-OS-1.0-UbuntuBase-amd64.iso ~/lumix-work/image
-          ls -lh ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
-
-      - name: Publish Direct Download Link to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0-ubuntu-${{ github.run_number }}
-          name: "Lumix OS 1.0 (Ubuntu Base) Build #${{ github.run_number }}"
-          body: |
-            ### تم بناء نظام Lumix OS على قاعدة Ubuntu 24.04 بنجاح!
-            - **الاسم الجذري للنظام:** Lumix OS 1.0 (Aether Edition)
-            - **البرامج المثبتة:** أكثر من 85 تطبيقاً وأداة برمجة وتصميم وميديا وألعاب
-            - **الواجهة:** شريط علوي + شريط مهام سفلي فقط (Bottom Dock) + ثيم داكن وأيقونات عصرية
-            - **موجه الأوامر:** تصميم مخصص بألوان Lumix OS
-            - اضغط على ملف `Lumix-OS-1.0-UbuntuBase-amd64.iso` بالأسفل للتحميل المباشر.
-          files: ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
-name: Build Lumix OS (Ubuntu Official Base - Full Edition)
-
-on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build-lumix-ubuntu:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install Core Ubuntu ISO Build Tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            squashfs-tools xorriso isolinux syslinux-common \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
-            wget curl git imagemagick
-
-      - name: Download Official Ubuntu 24.04 Base RootFS
-        run: |
-          mkdir -p ~/lumix-work/chroot ~/lumix-work/image/casper ~/lumix-work/image/boot/grub
-          wget -O ~/ubuntu-base.tar.gz https://ubuntu.com
-          sudo tar -xzf ~/ubuntu-base.tar.gz -C ~/lumix-work/chroot
-          sudo cp /etc/resolv.conf ~/lumix-work/chroot/etc/resolv.conf
-
-      - name: Mount Virtual Filesystems & Configure Official Ubuntu Repositories
-        run: |
-          sudo mount --bind /dev ~/lumix-work/chroot/dev
-          sudo mount --bind /run ~/lumix-work/chroot/run
-          sudo chroot ~/lumix-work/chroot mount none -t proc /proc
-          sudo chroot ~/lumix-work/chroot mount none -t sysfs /sys
-          sudo chroot ~/lumix-work/chroot mount none -t devpts /dev/pts
-
-          cat  /etc/hostname
-          echo '127.0.1.1 lumix-os' >> /etc/hosts
-
-          cat << 'EOF' > /etc/os-release
-          PRETTY_NAME=\"Lumix OS 1.0 (Aether Edition)\"
-          NAME=\"Lumix OS\"
-          VERSION_ID=\"1.0\"
-          VERSION=\"1.0 (Aether)\"
-          VERSION_CODENAME=aether
-          ID=lumix
-          ID_LIKE=ubuntu
-          HOME_URL=\"https://github.com\"
-          SUPPORT_URL=\"https://github.com\"
-          BUG_REPORT_URL=\"https://github.com\"
-          UBUNTU_CODENAME=noble
-          EOF
-
-          cp /etc/os-release /usr/lib/os-release
-
-          cat << 'EOF' > /etc/lsb-release
-          DISTRIB_ID=LumixOS
-          DISTRIB_RELEASE=1.0
-          DISTRIB_CODENAME=aether
-          DISTRIB_DESCRIPTION=\"Lumix OS 1.0 Aether Edition\"
-          EOF
-
-          echo 'Lumix OS 1.0 \n \l' > /etc/issue
-          echo 'Lumix OS 1.0' > /etc/issue.net
-
-          # 2. Custom Stylish Terminal Prompt & Neofetch Banner
-          cat << 'EOF' >> /etc/bash.bashrc
-          PS1='\[\e[1;35m\]╭─[\[\e[1;36m\]LumixOS\[\e[1;35m\]@\[\e[1;34m\]\h\[\e[1;35m\]]─[\[\e[1;32m\]\w\[\e[1;35m\]]\n\[\e[1;35m\]╰─➤ \[\e[0m\]'
-          alias ls='ls --color=auto'
-          alias sysinfo='neofetch --ascii_distro Ubuntu'
-          EOF
-
-          # 3. Generate Custom Lumix OS Gradient Wallpaper
-          mkdir -p /usr/share/backgrounds
-          convert -size 1920x1080 radial-gradient:'#2b1055-#0f0c29' \
-            -fill '#00d2ff' -pointsize 72 -gravity center -annotate +0-40 'LUMIX OS' \
-            -fill '#a855f7' -pointsize 28 -gravity center -annotate +0+40 'Aether Edition • Powered by Linux' \
-            /usr/share/backgrounds/lumix-wallpaper.png
-
-          # 4. Configure Top Bar + Bottom-Only Dock + Dark Theme + Tabs/Windows Style
-          mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/skel/Desktop
-          cat << 'EOF' > /etc/dconf/profile/user
-          user-db:user
-          system-db:local
-          EOF
-
-          cat << 'EOF' > /etc/dconf/db/local.d/01-lumix-desktop
-          [org/gnome/desktop/interface]
-          color-scheme='prefer-dark'
-          gtk-theme='Arc-Dark'
-          icon-theme='Papirus-Dark'
-          cursor-theme='DMZ-White'
-          font-name='Noto Sans 11'
-          monospace-font-name='Fira Code 11'
-
-          [org/gnome/desktop/wm/preferences]
-          button-layout='appmenu:minimize,maximize,close'
-          theme='Arc-Dark'
-
-          [org/gnome/desktop/background]
-          picture-uri='file:///usr/share/backgrounds/lumix-wallpaper.png'
-          picture-uri-dark='file:///usr/share/backgrounds/lumix-wallpaper.png'
-          picture-options='zoom'
-
-          [org/gnome/shell]
-          enabled-extensions=['dash-to-dock@https://gmail.com']
-          favorite-apps=['firefox.desktop', 'Alacritty.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Calculator.desktop', 'vlc.desktop', 'org.gnome.GParted.desktop', 'gimp.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Evince.desktop', 'org.gnome.Screenshot.desktop', 'synaptic.desktop', 'io.github.Hexchat.desktop', 'org.gnome.SystemMonitor.desktop', 'sol.desktop', 'org.gnome.Mines.desktop']
-
-          [org/gnome/shell/extensions/dash-to-dock]
-          dock-position='BOTTOM'
-          dock-fixed=true
-          extend-height=false
-          transparency-mode='FIXED'
-          background-opacity=0.65
-          dash-max-icon-size=42
-          show-apps-at-top=false
-          EOF
-
-          dconf update
-
-          # 5. Desktop Folders from Your Design
-          mkdir -p '/etc/skel/Desktop/My Projects'
-          mkdir -p '/etc/skel/Desktop/School Work'
-          mkdir -p '/etc/skel/Desktop/Lumix OS Resources'
-
-          # 6. Configure Arabic & English Locales
-          locale-gen en_US.UTF-8 ar_MA.UTF-8
-          update-locale LANG=en_US.UTF-8
-
-          # 7. Clean Cache to Optimize ISO Size
-          apt-get clean
-          rm -rf /tmp/* ~/.bash_history
-          "
-
-      - name: Unmount Virtual Filesystems
-        run: |
-          sudo chroot ~/lumix-work/chroot umount /proc || true
-          sudo chroot ~/lumix-work/chroot umount /sys || true
-          sudo chroot ~/lumix-work/chroot umount /dev/pts || true
-          sudo umount ~/lumix-work/chroot/dev || true
-          sudo umount ~/lumix-work/chroot/run || true
-
-      - name: Compress SquashFS & Build Bootable Lumix OS ISO
-        run: |
-          sudo cp ~/lumix-work/chroot/boot/vmlinuz-**-generic ~/lumix-work/image/casper/vmlinuz
-          sudo cp ~/lumix-work/chroot/boot/initrd.img-**-generic ~/lumix-work/image/casper/initrd
-
-          sudo chroot ~/lumix-work/chroot dpkg-query -W --showformat='${Package} ${Version}\n' | sudo tee ~/lumix-work/image/casper/filesystem.manifest
-
-          sudo mksquashfs ~/lumix-work/chroot ~/lumix-work/image/casper/filesystem.squashfs -comp xz -e boot
-
-          printf $(sudo du -sx --block-size=1 ~/lumix-work/chroot | cut -f1) | sudo tee ~/lumix-work/image/casper/filesystem.size
-
-          cat << 'EOF' > ~/lumix-work/image/boot/grub/grub.cfg
-          set default="0"
-          set timeout=5
-
-          menuentry "Try or Install Lumix OS 1.0 (Aether)" {
-              linux /casper/vmlinuz boot=casper quiet splash ---
-              initrd /casper/initrd
-          }
-          menuentry "Lumix OS 1.0 (Safe Graphics Mode)" {
-              linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
-              initrd /casper/initrd
-          }
-          EOF
-
-          grub-mkrescue -o ~/Lumix-OS-1.0-UbuntuBase-amd64.iso ~/lumix-work/image
-          ls -lh ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
-
-      - name: Publish Direct Download Link to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0-ubuntu-${{ github.run_number }}
-          name: "Lumix OS 1.0 (Ubuntu Base) Build #${{ github.run_number }}"
-          body: |
-            ### تم بناء نظام Lumix OS على قاعدة Ubuntu 24.04 بنجاح!
-            - **الاسم الجذري للنظام:** Lumix OS 1.0 (Aether Edition)
-            - **البرامج المثبتة:** أكثر من 85 تطبيقاً وأداة برمجة وتصميم وميديا وألعاب
-            - **الواجهة:** شريط علوي + شريط مهام سفلي فقط (Bottom Dock) + ثيم داكن وأيقونات عصرية
-            - **موجه الأوامر:** تصميم مخصص بألوان Lumix OS
+          tag_name: v1.0-${{ github.run_number }}
+          name: "Lumix OS 1.0 Build #${{ github.run_number }}"
+          files: ~/Lumix-OS-1.0-amd64.iso
