@@ -20,14 +20,16 @@ jobs:
             grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
             wget curl git imagemagick
 
-      - name: Download Official Ubuntu 24.04 Base RootFS
+      - name: Extract Official Ubuntu 24.04 Base System via Docker
         run: |
           mkdir -p ~/lumix-work/chroot ~/lumix-work/image/casper ~/lumix-work/image/boot/grub
-          wget -O ~/ubuntu-base.tar.gz https://ubuntu.com
-          sudo tar -xzf ~/ubuntu-base.tar.gz -C ~/lumix-work/chroot
+          docker pull ubuntu:24.04
+          CONTAINER_ID=$(docker create ubuntu:24.04)
+          sudo docker export $CONTAINER_ID | sudo tar -xC ~/lumix-work/chroot
+          docker rm $CONTAINER_ID
           sudo cp /etc/resolv.conf ~/lumix-work/chroot/etc/resolv.conf
 
-      - name: Mount Virtual Filesystems & Configure Official Ubuntu Repositories
+      - name: Mount Virtual Filesystems & Configure Official Repositories
         run: |
           sudo mount --bind /dev ~/lumix-work/chroot/dev
           sudo mount --bind /run ~/lumix-work/chroot/run
@@ -35,7 +37,43 @@ jobs:
           sudo chroot ~/lumix-work/chroot mount none -t sysfs /sys
           sudo chroot ~/lumix-work/chroot mount none -t devpts /dev/pts
 
-          cat  /etc/hostname
+      - name: Install Linux Kernel, Live Boot & Over 85 Apps
+        run: |
+          sudo chroot ~/lumix-work/chroot /bin/bash -c "
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            linux-generic casper discover laptop-detect os-prober \
+            network-manager net-tools wireless-tools wpasupplicant \
+            locales sudo grub-pc-bin grub-efi-amd64-bin shim-signed
+
+          apt-get install -y \
+            ubuntu-desktop-minimal gdm3 gnome-shell-extensions \
+            gnome-shell-extension-dashtodock gnome-tweaks dconf-cli \
+            papirus-icon-theme arc-theme materia-gtk-theme \
+            plymouth plymouth-themes \
+            firefox thunderbird transmission-gtk hexchat filezilla \
+            alacritty kitty tilix terminator zsh fish tmux screen \
+            neofetch htop btop glances tree ranger mc fzf ripgrep bat \
+            git curl wget vim nano neovim python3 python3-pip \
+            build-essential gcc g++ make cmake gdb default-jdk \
+            vlc mpv rhythmbox audacity obs-studio handbrake \
+            gimp inkscape krita blender eog shotwell \
+            libreoffice libreoffice-l10n-ar evince calamares \
+            nautilus gparted synaptic gnome-disk-utility baobab \
+            gnome-calculator gnome-system-monitor gnome-screenshot \
+            gnome-clocks gnome-weather gnome-maps cheese \
+            aisleriot gnome-mines gnome-sudoku gnome-mahjongg \
+            p7zip-full unzip zip unrar rar tar gzip bzip2 \
+            fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji \
+            fonts-arabeyes fonts-firacode fonts-hack-ttf
+          "
+
+      - name: Radical System Rebranding to Lumix OS & Custom Terminal
+        run: |
+          sudo chroot ~/lumix-work/chroot /bin/bash -c "
+          # 1. Radical OS Identity Replacement
+          echo 'lumix-os' > /etc/hostname
           echo '127.0.1.1 lumix-os' >> /etc/hosts
 
           cat << 'EOF' > /etc/os-release
@@ -46,9 +84,6 @@ jobs:
           VERSION_CODENAME=aether
           ID=lumix
           ID_LIKE=ubuntu
-          HOME_URL=\"https://github.com\"
-          SUPPORT_URL=\"https://github.com\"
-          BUG_REPORT_URL=\"https://github.com\"
           UBUNTU_CODENAME=noble
           EOF
 
@@ -180,3 +215,5 @@ jobs:
             - **البرامج المثبتة:** أكثر من 85 تطبيقاً وأداة برمجة وتصميم وميديا وألعاب
             - **الواجهة:** شريط علوي + شريط مهام سفلي فقط (Bottom Dock) + ثيم داكن وأيقونات عصرية
             - **موجه الأوامر:** تصميم مخصص بألوان Lumix OS
+            - اضغط على ملف `Lumix-OS-1.0-UbuntuBase-amd64.iso` بالأسفل للتحميل المباشر.
+          files: ~/Lumix-OS-1.0-UbuntuBase-amd64.iso
