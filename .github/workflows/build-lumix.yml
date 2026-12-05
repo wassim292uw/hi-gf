@@ -1,6 +1,8 @@
 name: Build Lumix OS Full Release
 
 on:
+  push:
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
@@ -13,13 +15,13 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install Core Build Dependencies
+      - name: Install Core Build Dependencies & Debian Keyring
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             live-build debootstrap squashfs-tools xorriso \
             isolinux syslinux-common grub-pc-bin grub-efi-amd64-bin \
-            mtools dosfstools wget curl git
+            mtools dosfstools wget curl git debian-archive-keyring
 
       - name: Initialize Debian Bookworm Base from Official Mirror
         run: |
@@ -34,6 +36,7 @@ jobs:
             --mirror-chroot "http://debian.org" \
             --mirror-binary "http://debian.org" \
             --archive-areas "main contrib non-free non-free-firmware" \
+            --keyring-packages debian-archive-keyring \
             --iso-application "Lumix OS" \
             --iso-publisher "Lumix OS Project" \
             --iso-volume "Lumix_OS_v1.0" \
@@ -44,20 +47,15 @@ jobs:
           cd lumix-os
           mkdir -p config/package-lists
           cat << 'EOF' > config/package-lists/lumix-full.list.chroot
-          # Core Desktop Environment
           gnome-core
           gnome-shell-extensions
           gnome-shell-extension-dashtodock
           gnome-tweaks
           dconf-cli
-          
-          # Browsers & Internet
           firefox-esr
           hexchat
           curl
           wget
-          
-          # Terminals & Coding Tools
           alacritty
           git
           python3
@@ -66,14 +64,10 @@ jobs:
           nano
           htop
           neofetch
-          
-          # Multimedia & Graphics
           vlc
           gimp
           gnome-screenshot
           evince
-          
-          # System & Partition Tools
           nautilus
           gparted
           synaptic
@@ -81,18 +75,12 @@ jobs:
           gnome-system-monitor
           calamares
           calamares-settings-debian
-          
-          # Games
           aisleriot
           gnome-mines
-          
-          # Boot & Theme Engine
           plymouth
           plymouth-themes
           papirus-icon-theme
           arc-theme
-          
-          # Arabic & English Language Support
           locales
           fonts-noto-core
           fonts-noto-ui-core
@@ -108,7 +96,6 @@ jobs:
           mkdir -p config/includes.chroot/etc/skel/Desktop
           mkdir -p config/hooks/live
 
-          # 1. Hostname & OS Identity
           echo "lumix-os" > config/includes.chroot/etc/hostname
           cat << 'EOF' > config/includes.chroot/etc/os-release
           PRETTY_NAME="Lumix OS 1.0 (Aether)"
@@ -120,7 +107,6 @@ jobs:
           HOME_URL="https://github.com"
           EOF
 
-          # 2. Configure Dark Theme, Dock & Icons via dconf
           cat << 'EOF' > config/includes.chroot/etc/dconf/profile/user
           user-db:user
           system-db:local
@@ -143,12 +129,10 @@ jobs:
           background-opacity=0.6
           EOF
 
-          # 3. Create Custom Desktop Folders from Your Design
           mkdir -p "config/includes.chroot/etc/skel/Desktop/My Projects"
           mkdir -p "config/includes.chroot/etc/skel/Desktop/School Work"
           mkdir -p "config/includes.chroot/etc/skel/Desktop/Lumix OS Resources"
 
-          # 4. System Hook to Compile Settings & Configure Boot Screen
           cat << 'EOF' > config/hooks/live/099-lumix-setup.hook.chroot
           #!/bin/sh
           set -e
@@ -171,8 +155,7 @@ jobs:
           name: "Lumix OS 1.0 Build #${{ github.run_number }}"
           body: |
             ### تم بناء نظام Lumix OS بنجاح!
-            - **القاعدة:** Debian Bookworm (Official Mirror)
+            - **القاعدة:** Debian Bookworm
             - **الواجهة:** GNOME Dark + Bottom Dock + Papirus Icons
-            - **اللغات:** العربية والإنجليزية
             - اضغط على ملف `.iso` بالأسفل للتحميل المباشر.
           files: lumix-os/*.iso
